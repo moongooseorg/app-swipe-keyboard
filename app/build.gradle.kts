@@ -1,3 +1,5 @@
+import java.net.URI
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -12,10 +14,10 @@ abstract class PrepareDictionary : DefaultTask() {
 
     @TaskAction
     fun run() {
-        val raw = java.net.URI(sourceUrl.get()).toURL().readText()
+        val raw: String = URI(sourceUrl.get()).toURL().readText()
         val freqs = HashMap<String, Long>()
         val wordPattern = Regex("[a-z]+")
-        raw.lineSequence().forEach { line ->
+        raw.lineSequence().forEach { line: String ->
             val parts = line.trim().split(' ')
             if (parts.size != 2) return@forEach
             val word = parts[0]
