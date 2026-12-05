@@ -48,12 +48,12 @@ object Layouts {
             numberRow(),
             KeyRow(chars("qwertyuiop", "%^~|[]<>{}"), ROW_DP),
             KeyRow(chars("asdfghjkl", "@#&*-+=()"), ROW_DP, padStart = 0.5f),
-            KeyRow(listOf(Key(KeyType.SHIFT, "", weight = 1.5f)) + chars("zxcvbnm", "_$\"':;/") + backspace(), ROW_DP),
+            KeyRow(listOf(Key(KeyType.SHIFT, "", weight = 1.5f)) + chars("zxcvbnm", "_\$\"':;/") + backspace(), ROW_DP),
             bottomRow(Key(KeyType.SYMBOLS, "?123", weight = 1.5f))
         )
         Mode.SYMBOLS -> listOf(
             numberRow(),
-            KeyRow(chars("@#$_&-+()/"), ROW_DP),
+            KeyRow(chars("@#\$_&-+()/"), ROW_DP),
             KeyRow(chars("%^~|[]<>{}"), ROW_DP),
             KeyRow(listOf(Key(KeyType.SYMBOLS2, "=\\<", weight = 1.5f)) + chars("*\"':;!?") + backspace(), ROW_DP),
             bottomRow(Key(KeyType.LETTERS, "ABC", weight = 1.5f))
