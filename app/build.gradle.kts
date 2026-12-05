@@ -1,0 +1,120 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+abstract class PrepareDictionary : DefaultTask() {
+    @get:Input
+    abstract val sourceUrl: Property<String>
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun run() {
+        val raw = java.net.URI(sourceUrl.get()).toURL().readText()
+        val freqs = HashMap<String, Long>()
+        val wordPattern = Regex("[a-z]+")
+        raw.lineSequence().forEach { line ->
+            val parts = line.trim().split(' ')
+            if (parts.size != 2) return@forEach
+            val word = parts[0]
+            val freq = parts[1].toLongOrNull() ?: return@forEach
+            if (!wordPattern.matches(word)) return@forEach
+            if (word.length == 1 && word != "a" && word != "i") return@forEach
+            freqs[word] = (freqs[word] ?: 0L) + freq
+        }
+
+        listOf(
+            "don", "didn", "doesn", "isn", "wouldn", "couldn", "shouldn", "wasn",
+            "weren", "hasn", "haven", "hadn", "aren", "ain", "mustn", "needn"
+        ).forEach { stem -> freqs.remove(stem)?.let { freqs["$stem't"] = it } }
+        freqs["can"]?.let { freqs["can't"] = it / 4 }
+        freqs["won"]?.let {
+            freqs["won't"] = it * 3 / 4
+            freqs["won"] = it / 4
+        }
+        listOf(
+            "dont", "im", "ll", "re", "ve", "didnt", "doesnt", "isnt", "cant", "wont",
+            "ive", "youre", "thats", "whats", "lets"
+        ).forEach { freqs.remove(it) }
+
+        mapOf(
+            "i'm" to 4_000_000L, "it's" to 3_000_000L, "that's" to 1_500_000L, "you're" to 1_200_000L,
+            "i'll" to 900_000L, "i've" to 600_000L, "we're" to 500_000L, "they're" to 400_000L,
+            "let's" to 450_000L, "what's" to 700_000L, "he's" to 600_000L, "she's" to 400_000L,
+            "there's" to 500_000L, "you'll" to 250_000L, "we'll" to 250_000L, "i'd" to 400_000L,
+            "you've" to 200_000L, "we've" to 150_000L, "you'd" to 150_000L, "they'll" to 80_000L,
+            "who's" to 120_000L, "where's" to 100_000L, "how's" to 50_000L, "here's" to 120_000L,
+            "it'll" to 60_000L, "y'all" to 20_000L, "would've" to 30_000L, "could've" to 25_000L,
+            "should've" to 25_000L, "he'll" to 60_000L, "she'll" to 40_000L, "he'd" to 70_000L,
+            "she'd" to 40_000L, "they'd" to 40_000L, "they've" to 50_000L
+        ).forEach { (word, freq) -> freqs[word] = maxOf(freqs[word] ?: 0L, freq) }
+
+        val out = outputDir.get().file("words.tsv").asFile
+        out.parentFile.mkdirs()
+        out.bufferedWriter().use { writer ->
+            freqs.entries.sortedByDescending { it.value }.forEach { (word, freq) ->
+                writer.write(word)
+                writer.write("\t")
+                writer.write(freq.toString())
+                writer.write("\n")
+            }
+        }
+    }
+}
+
+val prepareDictionary = tasks.register<PrepareDictionary>("prepareDictionary") {
+    sourceUrl.set("https://raw.githubusercontent.com/hermitdave/FrequencyWords/525f9b560de45753a5ea01069454e72e9aa541c6/content/2018/en/en_50k.txt")
+    outputDir.set(layout.buildDirectory.dir("generated/dictionary"))
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(prepareDictionary, PrepareDictionary::outputDir)
+    }
+}
+
+val keystoreFile: String? = System.getenv("KEYSTORE_FILE")
+
+android {
+    namespace = "com.moongooseorg.swipekeyboard"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "com.moongooseorg.swipekeyboard"
+        minSdk = 29
+        targetSdk = 35
+        versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
+        versionName = System.getenv("VERSION_NAME") ?: "0.0.0-local"
+    }
+
+    signingConfigs {
+        create("release") {
+            if (keystoreFile != null) {
+                storeFile = file(keystoreFile)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            signingConfig = signingConfigs.getByName(if (keystoreFile != null) "release" else "debug")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
