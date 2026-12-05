@@ -28,7 +28,7 @@ class KeyboardView(context: Context) : View(context) {
         fun onKey(key: Key)
         fun onLongPressText(text: String)
         fun onBackspace()
-        fun onGesture(points: List<PointF>)
+        fun onGesture(points: List<PointF>, times: LongArray)
         fun onSuggestion(index: Int)
         fun onSuggestionLongPress(index: Int)
         fun onCursorMove(steps: Int)
@@ -142,6 +142,7 @@ class KeyboardView(context: Context) : View(context) {
     private var suggestionIndex = -1
     private var suggestionLongFired = false
     private val gesturePoints = ArrayList<PointF>()
+    private val gestureTimes = ArrayList<Long>()
     private val trail = ArrayList<TrailPoint>()
 
     private val longPressRunnable = Runnable {
@@ -256,6 +257,7 @@ class KeyboardView(context: Context) : View(context) {
         spaceLongFired = false
         suggestionLongFired = false
         gesturePoints.clear()
+        gestureTimes.clear()
         trail.clear()
 
         if (y < suggestionHeight) {
@@ -326,6 +328,7 @@ class KeyboardView(context: Context) : View(context) {
 
     private fun addPoint(x: Float, y: Float, t: Long) {
         gesturePoints.add(PointF(x, y))
+        gestureTimes.add(t)
         trail.add(TrailPoint(x, y, t))
     }
 
@@ -338,13 +341,14 @@ class KeyboardView(context: Context) : View(context) {
         val wasSpaceGesture = spaceDragging || spaceLongFired
         val sLongFired = suggestionLongFired
         val points = ArrayList(gesturePoints)
+        val times = gestureTimes.toLongArray()
         resetTouch()
 
         if (!commit) return
         val l = listener ?: return
         when {
             sIdx >= 0 -> if (!sLongFired && suggestions[sIdx] != null) l.onSuggestion(sIdx)
-            wasSwiping -> l.onGesture(points)
+            wasSwiping -> l.onGesture(points, times)
             wasLong && key?.popup != null -> l.onLongPressText(key.popup)
             wasSpaceGesture -> Unit
             key != null && key.type != KeyType.BACKSPACE -> l.onKey(key)
@@ -362,6 +366,7 @@ class KeyboardView(context: Context) : View(context) {
         spaceLongFired = false
         suggestionLongFired = false
         gesturePoints.clear()
+        gestureTimes.clear()
         trail.clear()
         invalidate()
     }

@@ -369,9 +369,9 @@ class SwipeKeyboardService : InputMethodService(), KeyboardView.Listener {
         updateAutoShift()
     }
 
-    override fun onGesture(points: List<PointF>) {
+    override fun onGesture(points: List<PointF>, times: LongArray) {
         val kv = view ?: return
-        val results = decoder.decode(points, kv.letterGeometry(), 4)
+        val results = decoder.decode(points, times, kv.letterGeometry(), 4)
         if (results.isEmpty()) return
 
         val needsSpace = when {
