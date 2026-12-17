@@ -4,11 +4,15 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import java.io.File
+import java.io.InputStream
 import java.util.concurrent.Executors
 import kotlin.math.ln
 import kotlin.math.max
 
-class Dictionary(private val context: Context) {
+class Dictionary(
+    private val context: Context,
+    private val openAsset: (String) -> InputStream = { context.assets.open(it) }
+) {
 
     class Entry(val word: String, val letters: String, val keys: String, val baseFreq: Long) {
         var userCount = 0
@@ -36,11 +40,11 @@ class Dictionary(private val context: Context) {
 
     fun load() {
         io.execute {
-            blocked = context.assets.open(BLOCKED_FILE).bufferedReader().useLines { lines ->
+            blocked = openAsset(BLOCKED_FILE).bufferedReader().useLines { lines ->
                 lines.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toHashSet()
             }
             val newEntries = HashMap<String, Entry>(60_000)
-            context.assets.open(ASSET_FILE).bufferedReader().useLines { lines ->
+            openAsset(ASSET_FILE).bufferedReader().useLines { lines ->
                 lines.forEach { line ->
                     val tab = line.indexOf('\t')
                     if (tab <= 0) return@forEach
