@@ -39,6 +39,10 @@ class SetupActivity : Activity() {
             text = "2. Select keyboard"
             setOnClickListener { getSystemService(InputMethodManager::class.java).showInputMethodPicker() }
         }
+        val settingsButton = Button(this).apply {
+            text = getString(R.string.settings_title)
+            setOnClickListener { startActivity(Intent(this@SetupActivity, SettingsActivity::class.java)) }
+        }
         val testField = EditText(this).apply {
             hint = "Try it here"
             setTextColor(0xFFE8EAED.toInt())
@@ -56,6 +60,7 @@ class SetupActivity : Activity() {
             addView(status)
             addView(enableButton)
             addView(selectButton)
+            addView(settingsButton)
             addView(testField)
         }
         setContentView(root)

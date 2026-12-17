@@ -15,6 +15,7 @@ import java.util.ArrayDeque
 
 class SwipeKeyboardService : InputMethodService(), KeyboardView.Listener {
 
+    private lateinit var preferences: Preferences
     private lateinit var dictionary: Dictionary
     private lateinit var decoder: GestureDecoder
     private var view: KeyboardView? = null
@@ -38,6 +39,7 @@ class SwipeKeyboardService : InputMethodService(), KeyboardView.Listener {
 
     override fun onCreate() {
         super.onCreate()
+        preferences = Preferences(this)
         dictionary = Dictionary(this)
         decoder = GestureDecoder(dictionary)
         dictionary.load()
@@ -72,6 +74,7 @@ class SwipeKeyboardService : InputMethodService(), KeyboardView.Listener {
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        dictionary.allowOffensive = preferences.allowOffensiveWords
         composing.clear()
         composingFromGesture = false
         pendingSpace = false

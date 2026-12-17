@@ -19,6 +19,12 @@ class Dictionary(private val context: Context) {
     var ready = false
         private set
 
+    @Volatile
+    var allowOffensive = false
+
+    @Volatile
+    private var blocked: Set<String> = emptySet()
+
     private var entries = HashMap<String, Entry>()
     private var byPair = HashMap<Int, ArrayList<Entry>>()
     private var byFirst = Array(26) { ArrayList<Entry>() }
@@ -30,6 +36,9 @@ class Dictionary(private val context: Context) {
 
     fun load() {
         io.execute {
+            blocked = context.assets.open(BLOCKED_FILE).bufferedReader().useLines { lines ->
+                lines.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toHashSet()
+            }
             val newEntries = HashMap<String, Entry>(60_000)
             context.assets.open(ASSET_FILE).bufferedReader().useLines { lines ->
                 lines.forEach { line ->
@@ -72,7 +81,9 @@ class Dictionary(private val context: Context) {
 
     fun candidates(first: Char, last: Char): List<Entry> = byPair[pairKey(first, last)] ?: emptyList()
 
-    fun isEligible(e: Entry) = e.baseFreq > 0 || e.userCount >= 2
+    fun isEligible(e: Entry) = (e.baseFreq > 0 || e.userCount >= 2) && !isBlocked(e.word)
+
+    private fun isBlocked(word: String) = !allowOffensive && word.lowercase() in blocked
 
     fun contains(word: String): Boolean = entries[word.lowercase()]?.let { isEligible(it) } ?: false
 
@@ -105,6 +116,7 @@ class Dictionary(private val context: Context) {
         if (clean.isEmpty() || !clean.all { it.isLetter() || it == '\'' } || !clean.any { it.isLetter() }) return
         val key = clean.lowercase()
         if (clean.length < 2 && key != "a" && key != "i") return
+        if (isBlocked(key)) return
         var e = entries[key]
         if (e == null) {
             e = Entry(clean, lettersOf(clean), keysOf(clean), 0)
@@ -173,6 +185,7 @@ class Dictionary(private val context: Context) {
 
     companion object {
         private const val ASSET_FILE = "words.tsv"
+        private const val BLOCKED_FILE = "blocked_words.txt"
         private const val USER_FILE = "user_words.tsv"
 
         fun lettersOf(word: String): String = word.lowercase().filter { it in 'a'..'z' }

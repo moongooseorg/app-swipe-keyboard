@@ -3,4 +3,7 @@
     <string name="app_name">Swipe Keyboard</string>
     <string name="ime_name">Swipe Keyboard</string>
     <string name="subtype_en_us">English (US)</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_offensive_title">Suggest offensive words</string>
+    <string name="settings_offensive_summary">When off, profanity and slurs are not suggested, produced by swiping, or learned. You can still type them.</string>
 </resources>
