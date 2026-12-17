@@ -114,7 +114,7 @@ class KeyboardViewTest {
         tap(50f, 277f)
         tap(500f, 277f)
         tap(950f, 277f)
-        assertEquals(listOf("key:1", "key:q", "key:g", "key:SHIFT", "key:SYMBOLS", "key:SPACE", "key:ENTER"), events)
+        assertEquals(listOf("key:1", "key:q", "key:g", "key:SHIFT", "key:NUMBERS", "key:SPACE", "key:ENTER"), events)
     }
 
     @Test
@@ -126,12 +126,20 @@ class KeyboardViewTest {
     }
 
     @Test
-    fun symbolModesUseTheirOwnKeys() {
-        view.mode = Mode.SYMBOLS
-        tap(50f, 115f)
-        view.mode = Mode.SYMBOLS2
-        tap(50f, 115f)
-        assertEquals(listOf("key:@", "key:`"), events)
+    fun keypadTapsEnterNumbers() {
+        view.mode = Mode.NUMBERS
+        for (y in listOf(206f, 141f, 76f)) for (x in listOf(250f, 500f, 750f)) tap(x, y)
+        tap(500f, 271f)
+        assertEquals("1234567890".map { "key:$it" }, events)
+    }
+
+    @Test
+    fun keypadSideKeysWork() {
+        view.mode = Mode.NUMBERS
+        for (y in listOf(76f, 141f, 206f, 271f)) for (x in listOf(60f, 940f)) tap(x, y)
+        assertEquals(
+            listOf("key:+", "backspace", "key:-", "key:SPACE", "key:/", "key::", "key:LETTERS", "key:ENTER"), events
+        )
     }
 
     @Test
@@ -144,10 +152,28 @@ class KeyboardViewTest {
 
     @Test
     fun longPressOnAKeyWithoutPopupIsATap() {
-        down(50f, 66f)
+        view.mode = Mode.NUMBERS
+        down(60f, 76f)
         advanceTime(1000)
         up()
-        assertEquals(listOf("key:1"), events)
+        assertEquals(listOf("key:+"), events)
+    }
+
+    @Test
+    fun longPressOnNumbersEmitsShiftedSymbols() {
+        fun hold(x: Float, y: Float) {
+            down(x, y)
+            advanceTime(310)
+            up()
+        }
+        val expected = "!@#$%^&*()".map { "long:$it" }
+        for (i in 0 until 10) hold(50f + i * 100f, 66f)
+        assertEquals(expected, events)
+        events.clear()
+        view.mode = Mode.NUMBERS
+        for (y in listOf(206f, 141f, 76f)) for (x in listOf(250f, 500f, 750f)) hold(x, y)
+        hold(500f, 271f)
+        assertEquals(expected, events)
     }
 
     @Test
@@ -223,7 +249,7 @@ class KeyboardViewTest {
         down(50f, 115f)
         send(MotionEvent.ACTION_CANCEL, 50f, 115f)
         down(50f, 115f)
-        view.mode = Mode.SYMBOLS
+        view.mode = Mode.NUMBERS
         up()
         assertTrue(events.isEmpty())
     }
@@ -264,7 +290,7 @@ class KeyboardViewTest {
     fun drawsSuggestionsAndCaseOfLetters() {
         view.suggestions = arrayOf("one", "two", null)
         val lower = drawnText()
-        assertTrue(lower.containsAll(listOf("one", "two", "q", "?123")))
+        assertTrue(lower.containsAll(listOf("one", "two", "q", "123")))
         view.shiftState = ShiftState.ON
         val upper = drawnText()
         assertTrue("Q" in upper && "q" !in upper)
@@ -285,7 +311,7 @@ class KeyboardViewTest {
         view.mode = Mode.LETTERS
         down(50f, 115f)
         advanceTime(310)
-        assertTrue(drawnText().count { it == "%" } == 2)
+        assertTrue(drawnText().count { it == "%" } == 3)
         up()
         down(50f, 115f)
         move(500f, 115f)

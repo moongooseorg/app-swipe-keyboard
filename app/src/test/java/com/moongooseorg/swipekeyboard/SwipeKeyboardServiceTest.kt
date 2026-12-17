@@ -331,10 +331,11 @@ class SwipeKeyboardServiceTest {
 
     @Test
     fun modeKeysSwitchLayouts() {
-        press(KeyType.SYMBOLS)
-        assertEquals(Mode.SYMBOLS, view.mode)
-        press(KeyType.SYMBOLS2)
-        assertEquals(Mode.SYMBOLS2, view.mode)
+        press(KeyType.NUMBERS)
+        assertEquals(Mode.NUMBERS, view.mode)
+        type("12345 67890")
+        assertEquals(Mode.NUMBERS, view.mode)
+        assertEquals("12345 67890", text)
         press(KeyType.LETTERS)
         assertEquals(Mode.LETTERS, view.mode)
     }
@@ -438,12 +439,12 @@ class SwipeKeyboardServiceTest {
     }
 
     @Test
-    fun numericFieldsOpenTheSymbolLayout() {
+    fun numericFieldsOpenTheKeypad() {
         for (cls in listOf(InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_PHONE, InputType.TYPE_CLASS_DATETIME)) {
             open()
             assertEquals(Mode.LETTERS, view.mode)
             open(cls)
-            assertEquals(Mode.SYMBOLS, view.mode)
+            assertEquals(Mode.NUMBERS, view.mode)
             assertFalse(view.swipeEnabled)
         }
     }

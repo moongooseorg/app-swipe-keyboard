@@ -19,9 +19,20 @@ class LayoutsTest {
     }
 
     @Test
-    fun symbolLayoutsContainNoLetters() {
-        assertFalse(keys(Mode.SYMBOLS).any { it.isLetter })
-        assertFalse(keys(Mode.SYMBOLS2).any { it.isLetter })
+    fun keypadContainsDigitsAndNumericPunctuationOnly() {
+        val outputs = keys(Mode.NUMBERS).filter { it.type == KeyType.CHAR }.map { it.output }
+        assertEquals("+789-456/123:,0.".map { it.toString() }, outputs)
+    }
+
+    @Test
+    fun everyLayoutHasTheSameHeight() {
+        for (mode in Mode.entries) assertEquals(260f, Layouts.build(mode).sumOf { it.heightDp.toDouble() }.toFloat(), 0f)
+    }
+
+    @Test
+    fun keypadDigitsAreLargerThanTheNumberRow() {
+        val digit = keys(Mode.NUMBERS).first { it.output == "5" }
+        assertTrue(digit.weight > keys(Mode.LETTERS).first { it.output == "5" }.weight)
     }
 
     @Test
@@ -34,7 +45,7 @@ class LayoutsTest {
     @Test
     fun everyLayoutHasNumbersAndEditingKeys() {
         for (mode in Mode.entries) {
-            assertEquals("1234567890", Layouts.build(mode).first().keys.joinToString("") { it.output })
+            assertEquals("0123456789".toList(), keys(mode).map { it.output }.filter { it.length == 1 && it[0].isDigit() }.map { it[0] }.sorted())
             for (type in listOf(KeyType.BACKSPACE, KeyType.SPACE, KeyType.ENTER)) {
                 assertEquals("$mode $type", 1, keys(mode).count { it.type == type })
             }
@@ -44,12 +55,9 @@ class LayoutsTest {
     @Test
     fun modeKeysLinkTheLayouts() {
         fun has(mode: Mode, type: KeyType) = keys(mode).any { it.type == type }
-        assertTrue(has(Mode.LETTERS, KeyType.SYMBOLS))
+        assertTrue(has(Mode.LETTERS, KeyType.NUMBERS))
         assertTrue(has(Mode.LETTERS, KeyType.SHIFT))
-        assertTrue(has(Mode.SYMBOLS, KeyType.SYMBOLS2))
-        assertTrue(has(Mode.SYMBOLS, KeyType.LETTERS))
-        assertTrue(has(Mode.SYMBOLS2, KeyType.SYMBOLS))
-        assertTrue(has(Mode.SYMBOLS2, KeyType.LETTERS))
+        assertTrue(has(Mode.NUMBERS, KeyType.LETTERS))
     }
 
     @Test

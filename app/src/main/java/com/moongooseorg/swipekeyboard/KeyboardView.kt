@@ -433,11 +433,11 @@ class KeyboardView(context: Context) : View(context) {
             KeyType.CHAR -> {
                 val label = if (key.isLetter && shiftState != ShiftState.OFF) key.label.uppercase() else key.label
                 textPaint.color = colorText
-                textPaint.textSize = if (key.isLetter) dp(22f) else dp(20f)
+                textPaint.textSize = if (mode == Mode.NUMBERS) dp(28f) else if (key.isLetter) dp(22f) else dp(20f)
                 canvas.drawText(label, cx, cy - (textPaint.descent() + textPaint.ascent()) / 2f, textPaint)
                 key.popup?.let { canvas.drawText(it, r.right - dp(8f), r.top + dp(13f), hintPaint) }
             }
-            KeyType.SYMBOLS, KeyType.SYMBOLS2, KeyType.LETTERS -> {
+            KeyType.NUMBERS, KeyType.LETTERS -> {
                 textPaint.color = colorText
                 textPaint.textSize = dp(15f)
                 canvas.drawText(key.label, cx, cy - (textPaint.descent() + textPaint.ascent()) / 2f, textPaint)
@@ -445,7 +445,11 @@ class KeyboardView(context: Context) : View(context) {
             KeyType.SHIFT -> drawShift(canvas, cx, cy, s)
             KeyType.BACKSPACE -> drawBackspace(canvas, cx, cy, s)
             KeyType.ENTER -> drawEnter(canvas, cx, cy, s)
-            KeyType.SPACE -> Unit
+            KeyType.SPACE -> if (key.label.isNotEmpty()) {
+                textPaint.color = colorHint
+                textPaint.textSize = dp(12f)
+                canvas.drawText(key.label, cx, cy - (textPaint.descent() + textPaint.ascent()) / 2f, textPaint)
+            }
         }
     }
 

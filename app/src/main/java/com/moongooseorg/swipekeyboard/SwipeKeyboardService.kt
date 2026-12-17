@@ -101,7 +101,7 @@ class SwipeKeyboardService : InputMethodService(), KeyboardView.Listener {
 
         val kv = view ?: return
         kv.mode = when (cls) {
-            InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_PHONE, InputType.TYPE_CLASS_DATETIME -> Mode.SYMBOLS
+            InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_PHONE, InputType.TYPE_CLASS_DATETIME -> Mode.NUMBERS
             else -> Mode.LETTERS
         }
         kv.swipeEnabled = textClass && !isPassword
@@ -235,8 +235,7 @@ class SwipeKeyboardService : InputMethodService(), KeyboardView.Listener {
             KeyType.SHIFT -> handleShift()
             KeyType.SPACE -> handleSpace()
             KeyType.ENTER -> handleEnter()
-            KeyType.SYMBOLS -> view?.mode = Mode.SYMBOLS
-            KeyType.SYMBOLS2 -> view?.mode = Mode.SYMBOLS2
+            KeyType.NUMBERS -> view?.mode = Mode.NUMBERS
             KeyType.LETTERS -> {
                 view?.mode = Mode.LETTERS
                 updateAutoShift()
