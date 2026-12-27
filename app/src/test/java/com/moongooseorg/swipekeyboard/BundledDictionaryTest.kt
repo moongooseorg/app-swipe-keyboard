@@ -55,6 +55,16 @@ class BundledDictionaryTest {
     }
 
     @Test
+    fun abbreviationsAndTyposAreExcluded() {
+        val words = lines("words.tsv").map { it.substringBefore('\t') }.toSet()
+        for (junk in listOf("ams", "ob", "tio", "tto", "orr", "wel", "ofthe", "iike", "couid", "ohhh", "lt")) {
+            assertFalse(junk, junk in words)
+        }
+        val kept = "a i ok mom hi favorite color neighbor math okay gonna john sarah tv app internet online website text email".split(' ')
+        for (word in kept) assertTrue(word, word in words)
+    }
+
+    @Test
     fun wordPairsAreWellFormed() {
         val words = lines("words.tsv").map { it.substringBefore('\t') }.toSet()
         val rows = lines("word_pairs.tsv").map { it.split('\t') }

@@ -289,8 +289,8 @@ class GestureDecoder(private val dictionary: Dictionary) {
         private const val ENDPOINT_RADIUS = 2f
         private const val SIGMA = 0.35f
         private const val END_SIGMA = 0.6f
-        private const val BETA = 0.25f
-        private const val CONTEXT_WEIGHT = 0.15f
+        private const val BETA = 0.45f
+        private const val CONTEXT_WEIGHT = 0.25f
         private const val REJECTED_PENALTY = 3f
 
         private const val TURN_WINDOW = 0.5f

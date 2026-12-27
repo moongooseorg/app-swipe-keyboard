@@ -12,6 +12,12 @@ abstract class PrepareDictionary : DefaultTask() {
     @get:Input
     abstract val pairsUrl: Property<String>
 
+    @get:Input
+    abstract val englishUrl: Property<String>
+
+    @get:Input
+    abstract val scrabbleUrl: Property<String>
+
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
 
@@ -56,6 +62,31 @@ abstract class PrepareDictionary : DefaultTask() {
             "she'd" to 40_000L, "they'd" to 40_000L, "they've" to 50_000L
         ).forEach { (word, freq) -> freqs[word] = maxOf(freqs[word] ?: 0L, freq) }
 
+        // The frequencies come from subtitles, which are full of abbreviations, foreign words, names and typos.
+        fun wordsAt(url: String): Set<String> =
+            URI(url).toURL().readText().lineSequence().map { it.trim().trimStart('\uFEFF').substringBefore(' ') }.toSet()
+        val scrabble = wordsAt(scrabbleUrl.get())
+        val verified = scrabble + wordsAt(englishUrl.get())
+        val shortWords = (
+            "a i am an as at be by do go he if in is it me my no of on or so to up us we " +
+                "ah aw eh em ex ha hi hm la ma oh ok ow pa uh um ya yo cd dj dr hq id jr mr pc pm pr tv uk vs " +
+                "app atm bbc ceo cia dna dvd etc fbi fyi gps hiv lol mmm mrs ufo usa vip abc aka bbq cnn mri nbc phd suv"
+            ).split(' ').toSet()
+        val modernWords = "uber emoji hashtag aiden aidan hailey".split(' ').toSet()
+        val common = freqs.entries.sortedByDescending { it.value }.take(100).map { it.key }.filter { it.length > 1 }.toSet()
+        fun isMisspelling(word: String, freq: Long) = Regex("(.)\\1\\1").containsMatchIn(word) ||
+            (2..word.length - 2).any { word.take(it) in common && word.drop(it) in common } ||
+            word.indices.any { word[it] == 'i' && (freqs[word.replaceRange(it, it + 1, "l")] ?: 0L) > freq * 20 }
+        val unwanted = freqs.filterNot { (word, freq) ->
+            when {
+                '\'' in word || word in shortWords || word in modernWords -> true
+                word.length <= 2 -> false
+                word.length == 3 -> word in scrabble || word in verified && freq >= 3000
+                else -> word in verified || freq >= 1000 && !isMisspelling(word, freq)
+            }
+        }
+        freqs.keys.removeAll(unwanted.keys)
+
         val out = outputDir.get().file("words.tsv").asFile
         out.parentFile.mkdirs()
         out.bufferedWriter().use { writer ->
@@ -83,6 +114,8 @@ abstract class PrepareDictionary : DefaultTask() {
 val prepareDictionary = tasks.register<PrepareDictionary>("prepareDictionary") {
     sourceUrl.set("https://raw.githubusercontent.com/hermitdave/FrequencyWords/525f9b560de45753a5ea01069454e72e9aa541c6/content/2018/en/en_50k.txt")
     pairsUrl.set("https://raw.githubusercontent.com/wolfgarbe/SymSpell/736034a4f0436da6a98c94f83f54ec6de2ec25c6/SymSpell/frequency_bigramdictionary_en_243_342.txt")
+    englishUrl.set("https://raw.githubusercontent.com/wolfgarbe/SymSpell/736034a4f0436da6a98c94f83f54ec6de2ec25c6/SymSpell/frequency_dictionary_en_82_765.txt")
+    scrabbleUrl.set("https://raw.githubusercontent.com/dolph/dictionary/694bf9529e986f9175dcbf5fe5875d111941b708/enable1.txt")
     outputDir.set(layout.buildDirectory.dir("generated/dictionary"))
 }
 
