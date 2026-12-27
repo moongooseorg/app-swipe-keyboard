@@ -369,6 +369,19 @@ class SwipeKeyboardServiceTest {
     }
 
     @Test
+    fun swipesConsiderThePrecedingWord() {
+        val pairs = (SwipeKeyboardService::class.java.getDeclaredField("dictionary").apply { isAccessible = true }
+            .get(service) as Dictionary)
+        waitUntil("word pairs") { pairs.pairs != null }
+        open(initial = "for")
+        swipe("our")
+        assertEquals("for our", text)
+        open(initial = "one")
+        swipe("our")
+        assertEquals("one or", text)
+    }
+
+    @Test
     fun swipesFollowShift() {
         press(KeyType.SHIFT)
         swipe("hello")
@@ -395,6 +408,91 @@ class SwipeKeyboardServiceTest {
         swipe("world")
         backspace()
         assertEquals("hello ", text)
+        assertFalse("world" in suggestions)
+        backspace()
+        assertEquals("hello", text)
+        assertTrue(suggestions.all { it == null })
+    }
+
+    @Test
+    fun aDeletedSwipeOffersItsAlternatives() {
+        swipe("hello")
+        swipe("world")
+        val alternative = suggestions[0]!!
+        backspace()
+        choose(alternative)
+        assertEquals("hello $alternative", text)
+        swipe("hello")
+        assertEquals("hello $alternative hello", text)
+    }
+
+    @Test
+    fun typingAfterADeletedSwipeWithdrawsItsAlternatives() {
+        open(inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+        swipe("hello")
+        backspace()
+        type("a")
+        assertTrue(suggestions.all { it == null })
+        act { service.onSuggestion(1) }
+        assertEquals("a", text)
+    }
+
+    @Test
+    fun swipingAgainAvoidsTheDeletedWordUntilAnotherIsKept() {
+        swipe("to")
+        assertEquals("to", text)
+        backspace()
+        swipe("to")
+        assertEquals("too", text)
+        swipe("to")
+        assertEquals("too to", text)
+    }
+
+    @Test
+    fun tappingAnEarlierSwipeOffersItsGuesses() {
+        swipe("hello")
+        val alternative = suggestions[0]!!
+        swipe("world")
+        select(2)
+        assertEquals("hello", suggestions[1])
+        choose(alternative)
+        assertEquals("$alternative world", text)
+        choose("hello")
+        assertEquals("hello world", text)
+    }
+
+    @Test
+    fun tappingTheSwipeInProgressOffersItsGuesses() {
+        swipe("hello")
+        val alternative = suggestions[0]!!
+        select(3)
+        choose(alternative)
+        assertEquals(alternative, text)
+    }
+
+    @Test
+    fun tappingAnOlderWordOffersSimilarOnes() {
+        open(initial = "Thw, end")
+        select(1)
+        assertEquals("Thw", suggestions[1])
+        choose("The")
+        assertEquals("The, end", text)
+        assertEquals(3 to 3, selection())
+        type("m")
+        assertEquals("Them, end", text)
+    }
+
+    @Test
+    fun revisionsAreOfferedOnlyForAWordUnderTheCursor() {
+        open(initial = "hello  42 world")
+        select(6)
+        assertTrue(suggestions.all { it == null })
+        select(8)
+        assertTrue(suggestions.all { it == null })
+        select(0, 5)
+        assertTrue(suggestions.all { it == null })
+        open(inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, initial = "hello world")
+        select(2)
         assertTrue(suggestions.all { it == null })
     }
 
@@ -512,7 +610,7 @@ class SwipeKeyboardServiceTest {
     fun movingTheCursorEndsTheWord() {
         type("hello")
         select(0)
-        assertTrue(suggestions.all { it == null })
+        assertEquals("hello", suggestions[1])
         type("a")
         assertEquals("ahello", text)
     }

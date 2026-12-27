@@ -109,6 +109,29 @@ class GestureDecoderTest {
     }
 
     @Test
+    fun aMissedLetterDoesNotRuleOutTheWord() {
+        val g = gestureFor("hello", geometry)
+        val low = g.points.map { PointF(it.x, it.y.coerceAtLeast(220f)) }
+        assertEquals("hello", decode(dictionaryOf("hello" to 100, "hall" to 100), Gesture(low, g.times)).first())
+    }
+
+    @Test
+    fun impreciseEndpointsAreTolerated() {
+        val g = gestureFor("hello", geometry)
+        val late = g.points.mapIndexed { i, p -> if (i == 0) PointF(p.x + 150f, p.y) else p }
+        assertEquals("hello", decode(dictionaryOf("hello" to 100), Gesture(late, g.times)).first())
+    }
+
+    @Test
+    fun thePreviousWordSeparatesSimilarPaths() {
+        val d = dictionaryOf("to" to 100, "too" to 100, pairs = "want\tto 900 too 1\nway\ttoo 900 to 1")
+        val g = gestureFor("to", geometry)
+        fun after(word: String) = GestureDecoder(d).decode(g.points, g.times, geometry, 4, word).first()
+        assertEquals("to", after("want"))
+        assertEquals("too", after("way"))
+    }
+
+    @Test
     fun resampleSpacesPointsEvenly() {
         val (x, y) = GestureDecoder.resample(floatArrayOf(0f, 1f, 10f), floatArrayOf(0f, 0f, 0f), 11)
         assertArrayEquals(FloatArray(11) { it.toFloat() }, x, 1e-3f)

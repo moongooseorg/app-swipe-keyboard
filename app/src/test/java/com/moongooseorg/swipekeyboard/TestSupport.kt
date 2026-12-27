@@ -27,16 +27,22 @@ fun waitUntil(description: String, condition: () -> Boolean) {
     fail("Timed out waiting for $description")
 }
 
-fun unloadedDictionary(words: String, blocked: String = ""): Dictionary =
-    Dictionary(appContext) { name -> (if (name == "words.tsv") words else blocked).byteInputStream() }
+fun unloadedDictionary(words: String, blocked: String = "", pairs: String = ""): Dictionary =
+    Dictionary(appContext) { name ->
+        when (name) {
+            "words.tsv" -> words
+            "word_pairs.tsv" -> pairs
+            else -> blocked
+        }.byteInputStream()
+    }
 
 fun Dictionary.loaded(): Dictionary = apply {
     load()
-    waitUntil("dictionary to load") { ready }
+    waitUntil("dictionary to load") { ready && pairs != null }
 }
 
-fun dictionaryOf(vararg words: Pair<String, Long>, blocked: List<String> = emptyList()): Dictionary =
-    unloadedDictionary(words.joinToString("\n") { "${it.first}\t${it.second}" }, blocked.joinToString("\n")).loaded()
+fun dictionaryOf(vararg words: Pair<String, Long>, blocked: List<String> = emptyList(), pairs: String = ""): Dictionary =
+    unloadedDictionary(words.joinToString("\n") { "${it.first}\t${it.second}" }, blocked.joinToString("\n"), pairs).loaded()
 
 fun testGeometry(): KeyGeometry {
     val centers = HashMap<Char, PointF>()

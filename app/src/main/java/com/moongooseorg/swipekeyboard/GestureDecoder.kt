@@ -6,6 +6,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 class KeyGeometry(val centers: Map<Char, PointF>, val keyWidth: Float, val keyHeight: Float)
 
@@ -22,8 +23,15 @@ class GestureDecoder(private val dictionary: Dictionary) {
         val dwellY: FloatArray
     )
 
-    fun decode(raw: List<PointF>, times: LongArray, geometry: KeyGeometry, limit: Int): List<String> {
-        if (!dictionary.ready || raw.size < 2 || geometry.keyWidth <= 0f || geometry.keyHeight <= 0f) return emptyList()
+    fun decode(
+        raw: List<PointF>,
+        times: LongArray,
+        geometry: KeyGeometry,
+        limit: Int,
+        previous: String? = null,
+        rejected: Set<String> = emptySet()
+    ): List<String> {
+        if (!dictionary.ready || limit < 1 || raw.size < 2 || geometry.keyWidth <= 0f || geometry.keyHeight <= 0f) return emptyList()
 
         val cx = FloatArray(26)
         val cy = FloatArray(26)
@@ -44,7 +52,11 @@ class GestureDecoder(private val dictionary: Dictionary) {
         val starts = nearestKeys(ux[0], uy[0], cx, cy)
         val ends = nearestKeys(ux[SAMPLES - 1], uy[SAMPLES - 1], cx, cy)
 
-        val results = ArrayList<Candidate>()
+        val misses = missCosts(dx, dy, cx, cy)
+        val missRow = FloatArray(dx.size)
+        val context = previous?.let { dictionary.pairs?.after(it) }
+
+        val results = ArrayList<Candidate>(limit + 1)
         val ix = FloatArray(SAMPLES)
         val iy = FloatArray(SAMPLES)
         val prev = FloatArray(SAMPLES + 1)
@@ -55,23 +67,33 @@ class GestureDecoder(private val dictionary: Dictionary) {
                 if (!dictionary.isEligible(entry)) continue
                 val keys = entry.keys
                 if (keys.length < 2) continue
-                if (!passesPrune(keys, dx, dy, cx, cy)) continue
-
-                idealPath(keys, cx, cy, ix, iy)
-                val cost = dtw(ux, uy, ix, iy, prev, cur)
                 val k0 = keys[0] - 'a'
                 val kn = keys[keys.length - 1] - 'a'
                 val startDist = hypot(ux[0] - cx[k0], uy[0] - cy[k0])
                 val endDist = hypot(ux[SAMPLES - 1] - cx[kn], uy[SAMPLES - 1] - cy[kn])
                 val endCost = (startDist * startDist + endDist * endDist) / (2f * END_SIGMA * END_SIGMA)
-                val shapeCost = (cost * cost) / (2f * SIGMA * SIGMA)
-                val score = -shapeCost - endCost - featureCost(keys, features, cx, cy) + BETA * entry.prior
-                results.add(Candidate(entry.word, score))
+
+                // The remaining costs only lower the score, so stop as soon as the word cannot make the list.
+                val toBeat = if (results.size < limit) Float.NEGATIVE_INFINITY else results.last().score
+                var score = BETA * entry.prior + CONTEXT_WEIGHT * (context?.bonus(entry.word) ?: 0f) - endCost
+                if (rejected.isNotEmpty() && entry.word.lowercase() in rejected) score -= REJECTED_PENALTY
+                if (score <= toBeat) continue
+                score -= missCost(keys, misses, missRow)
+                if (score <= toBeat) continue
+                score -= featureCost(keys, features, cx, cy)
+                if (score <= toBeat) continue
+                idealPath(keys, cx, cy, ix, iy)
+                val cost = dtw(ux, uy, ix, iy, prev, cur, SIGMA * sqrt(2f * (score - toBeat)))
+                score -= (cost * cost) / (2f * SIGMA * SIGMA)
+                if (score <= toBeat) continue
+
+                val at = results.indexOfFirst { it.score < score }
+                results.add(if (at < 0) results.size else at, Candidate(entry.word, score))
+                if (results.size > limit) results.removeAt(limit)
             }
         }
 
-        results.sortByDescending { it.score }
-        return results.asSequence().map { it.word }.distinct().take(limit).toList()
+        return results.map { it.word }
     }
 
     private fun featureCost(keys: String, f: Features, cx: FloatArray, cy: FloatArray): Float {
@@ -204,17 +226,27 @@ class GestureDecoder(private val dictionary: Dictionary) {
             .map { it to hypot(x - cx[it], y - cy[it]) }
             .filter { it.second <= ENDPOINT_RADIUS }
             .sortedBy { it.second }
-            .take(3)
             .map { it.first }
 
-    private fun passesPrune(keys: String, dx: FloatArray, dy: FloatArray, cx: FloatArray, cy: FloatArray): Boolean {
-        var idx = 0
-        for (c in keys) {
-            val k = c - 'a'
-            while (idx < dx.size && hypot(dx[idx] - cx[k], dy[idx] - cy[k]) > PRUNE_RADIUS) idx++
-            if (idx == dx.size) return false
+    private fun missCosts(dx: FloatArray, dy: FloatArray, cx: FloatArray, cy: FloatArray) = Array(26) { k ->
+        FloatArray(dx.size) { i ->
+            val beyond = max(0f, hypot(dx[i] - cx[k], dy[i] - cy[k]) - FREE_MISS)
+            beyond * beyond / (2f * MISS_SIGMA * MISS_SIGMA)
         }
-        return true
+    }
+
+    /** The least total cost of visiting every key in order along the path. */
+    private fun missCost(keys: String, misses: Array<FloatArray>, row: FloatArray): Float {
+        row.fill(0f)
+        for (c in keys) {
+            val miss = misses[c - 'a']
+            var best = Float.MAX_VALUE
+            for (i in row.indices) {
+                best = min(best, row[i] + miss[i])
+                row[i] = best
+            }
+        }
+        return row[row.size - 1]
     }
 
     private fun idealPath(keys: String, cx: FloatArray, cy: FloatArray, outX: FloatArray, outY: FloatArray) {
@@ -225,7 +257,7 @@ class GestureDecoder(private val dictionary: Dictionary) {
         ry.copyInto(outY)
     }
 
-    private fun dtw(ax: FloatArray, ay: FloatArray, bx: FloatArray, by: FloatArray, prev: FloatArray, cur: FloatArray): Float {
+    private fun dtw(ax: FloatArray, ay: FloatArray, bx: FloatArray, by: FloatArray, prev: FloatArray, cur: FloatArray, limit: Float): Float {
         val n = ax.size
         val m = bx.size
         prev.fill(Float.MAX_VALUE)
@@ -234,10 +266,14 @@ class GestureDecoder(private val dictionary: Dictionary) {
         var c = cur
         for (i in 1..n) {
             c[0] = Float.MAX_VALUE
+            var best = Float.MAX_VALUE
             for (j in 1..m) {
-                val d = hypot(ax[i - 1] - bx[j - 1], ay[i - 1] - by[j - 1])
-                c[j] = d + min(p[j - 1], min(p[j], c[j - 1]))
+                val ex = ax[i - 1] - bx[j - 1]
+                val ey = ay[i - 1] - by[j - 1]
+                c[j] = sqrt(ex * ex + ey * ey) + min(p[j - 1], min(p[j], c[j - 1]))
+                best = min(best, c[j])
             }
+            if (best / n > limit) return Float.POSITIVE_INFINITY
             val t = p
             p = c
             c = t
@@ -248,11 +284,14 @@ class GestureDecoder(private val dictionary: Dictionary) {
     companion object {
         private const val SAMPLES = 64
         private const val PRUNE_SPACING = 0.15f
-        private const val PRUNE_RADIUS = 0.9f
-        private const val ENDPOINT_RADIUS = 1.3f
+        private const val FREE_MISS = 0.9f
+        private const val MISS_SIGMA = 0.5f
+        private const val ENDPOINT_RADIUS = 2f
         private const val SIGMA = 0.35f
         private const val END_SIGMA = 0.6f
-        private const val BETA = 0.17f
+        private const val BETA = 0.25f
+        private const val CONTEXT_WEIGHT = 0.15f
+        private const val REJECTED_PENALTY = 3f
 
         private const val TURN_WINDOW = 0.5f
         private const val TURN_DEG = 50f

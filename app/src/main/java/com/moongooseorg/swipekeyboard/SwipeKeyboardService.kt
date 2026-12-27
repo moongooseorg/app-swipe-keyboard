@@ -37,6 +37,15 @@ class SwipeKeyboardService : InputMethodService(), KeyboardView.Listener {
     private var learningEnabled = true
     private var slots: Array<String?> = arrayOfNulls(3)
 
+    /** An already written word that the suggestions would replace, and how much of it lies either side of the cursor. */
+    private class Revision(val word: String, val before: Int, val after: Int)
+
+    private var revision: Revision? = null
+    private var offeringDeletedSwipe = false
+    private var guesses: List<String> = emptyList()
+    private val rejected = HashSet<String>()
+    private val recentGuesses = LinkedHashMap<String, List<String>>()
+
     override fun onCreate() {
         super.onCreate()
         preferences = Preferences(this)
@@ -112,14 +121,14 @@ class SwipeKeyboardService : InputMethodService(), KeyboardView.Listener {
         }
         shift = ShiftState.OFF
         autoShifted = false
-        setSuggestions(arrayOfNulls(3))
+        clearSuggestions()
         updateAutoShift()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         finishWord()
         pendingSpace = false
-        setSuggestions(arrayOfNulls(3))
+        clearSuggestions()
         dictionary.flush()
         super.onFinishInputView(finishingInput)
     }
@@ -138,14 +147,18 @@ class SwipeKeyboardService : InputMethodService(), KeyboardView.Listener {
         }
         expectedCursors.clear()
         cursor = newSelStart
+        val moved = oldSelStart != newSelStart || oldSelEnd != newSelEnd
+        if (!moved && composing.isEmpty()) return
         if (composing.isNotEmpty()) {
+            rememberGuesses()
             composing.clear()
             composingFromGesture = false
             finishComposing()
         }
         pendingSpace = false
-        setSuggestions(arrayOfNulls(3))
+        clearSuggestions()
         updateAutoShift()
+        if (!hasSelection) offerRevision()
     }
 
     private fun expect() {
@@ -180,6 +193,7 @@ class SwipeKeyboardService : InputMethodService(), KeyboardView.Listener {
         if (composing.isEmpty()) return
         val word = composing.toString()
         if (learningEnabled) dictionary.learn(word, false)
+        rememberGuesses()
         composing.clear()
         composingFromGesture = false
         finishComposing()
@@ -194,6 +208,79 @@ class SwipeKeyboardService : InputMethodService(), KeyboardView.Listener {
     private fun setSuggestions(values: Array<String?>) {
         slots = values
         view?.suggestions = values
+        revision = null
+        offeringDeletedSwipe = false
+    }
+
+    private fun clearSuggestions() {
+        setSuggestions(arrayOfNulls(3))
+        rejected.clear()
+    }
+
+    private fun rememberGuesses() {
+        if (composingFromGesture) rememberGuesses(composing.toString(), guesses)
+    }
+
+    private fun rememberGuesses(word: String, guesses: List<String>) {
+        val key = word.lowercase()
+        recentGuesses.remove(key)
+        recentGuesses[key] = guesses
+        if (recentGuesses.size > MAX_RECENT_GUESSES) recentGuesses.remove(recentGuesses.keys.first())
+    }
+
+    private fun wordAtCursor(): Revision? {
+        val ic = currentInputConnection ?: return null
+        fun isWordChar(c: Char) = c.isLetter() || c == '\'' || c == '’'
+        val before = (ic.getTextBeforeCursor(CONTEXT_CHARS, 0) ?: "").takeLastWhile(::isWordChar)
+        val after = (ic.getTextAfterCursor(CONTEXT_CHARS, 0) ?: "").takeWhile(::isWordChar)
+        if (before.length == CONTEXT_CHARS || after.length == CONTEXT_CHARS) return null
+        val start = before.dropWhile { !it.isLetter() }
+        val end = after.dropLastWhile { !it.isLetter() }
+        val word = "$start$end"
+        if (word.isEmpty() || !word.first().isLetter() || !word.last().isLetter()) return null
+        return Revision(word, start.length, end.length)
+    }
+
+    private fun offerRevision() {
+        if (!suggestionsEnabled) return
+        val target = wordAtCursor() ?: return
+        val plain = target.word.replace('’', '\'')
+        val options = (recentGuesses[plain.lowercase()].orEmpty() + dictionary.similar(plain, 3))
+            .map { matchCase(it, plain) }
+            .filter { !it.equals(plain, ignoreCase = true) }
+            .distinct()
+        if (options.isEmpty()) return
+        setSuggestions(arrayOf(options[0], target.word, options.getOrNull(1)))
+        revision = target
+    }
+
+    private fun revise(target: Revision, word: String) {
+        if (word == target.word) return
+        val current = wordAtCursor()
+        if (current == null || current.word != target.word || current.before != target.before) {
+            clearSuggestions()
+            return
+        }
+        val ic = currentInputConnection ?: return
+        val others = slots.filterNotNull().filter { it != word }
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(target.before, target.after)
+        cursor = (cursor - target.before).coerceAtLeast(0)
+        expect()
+        commit(word)
+        ic.endBatchEdit()
+        if (learningEnabled) dictionary.learn(word, false)
+        rememberGuesses(word, others)
+        setSuggestions(arrayOf(others.getOrNull(0), word, others.getOrNull(1)))
+        revision = Revision(word, word.length, 0)
+    }
+
+    private fun composeSwipe(word: String) {
+        composingFromGesture = false
+        setComposing(word)
+        composingFromGesture = true
+        pendingSpace = true
+        consumeShift()
     }
 
     private fun setShift(state: ShiftState, auto: Boolean = false) {
@@ -260,6 +347,7 @@ class SwipeKeyboardService : InputMethodService(), KeyboardView.Listener {
 
     private fun handleText(text: String) {
         val c = text[0]
+        rejected.clear()
         val isWordChar = c.isLetter() || (c == '\'' && composing.isNotEmpty() && !composingFromGesture)
         if (isWordChar && text.length == 1) {
             if (composingFromGesture || pendingSpace) {
@@ -275,13 +363,14 @@ class SwipeKeyboardService : InputMethodService(), KeyboardView.Listener {
                 updateTypingSuggestions()
             } else {
                 commit(out)
+                clearSuggestions()
             }
             return
         }
         finishWord()
         pendingSpace = false
         commit(text)
-        setSuggestions(arrayOfNulls(3))
+        clearSuggestions()
         if (shift == ShiftState.ON && !autoShifted) consumeShift()
         updateAutoShift()
     }
@@ -302,14 +391,14 @@ class SwipeKeyboardService : InputMethodService(), KeyboardView.Listener {
             }
         }
         lastSpaceTap = now
-        setSuggestions(arrayOfNulls(3))
+        clearSuggestions()
         updateAutoShift()
     }
 
     private fun handleEnter() {
         finishWord()
         pendingSpace = false
-        setSuggestions(arrayOfNulls(3))
+        clearSuggestions()
         val info = currentInputEditorInfo
         val action = info?.imeOptions?.and(EditorInfo.IME_MASK_ACTION) ?: EditorInfo.IME_ACTION_NONE
         val noEnterAction = info != null && info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0
@@ -338,12 +427,15 @@ class SwipeKeyboardService : InputMethodService(), KeyboardView.Listener {
         }
         if (composing.isNotEmpty()) {
             if (composingFromGesture) {
+                rejected += composing.toString().lowercase()
                 setComposing("")
                 finishComposing()
                 composing.clear()
                 composingFromGesture = false
                 pendingSpace = false
-                setSuggestions(arrayOfNulls(3))
+                val rest = guesses.filter { it.lowercase() !in rejected }
+                setSuggestions(arrayOf(rest.getOrNull(1), rest.getOrNull(0), rest.getOrNull(2)))
+                offeringDeletedSwipe = rest.isNotEmpty()
                 updateAutoShift()
             } else {
                 val next = composing.substring(0, composing.length - 1)
@@ -351,7 +443,7 @@ class SwipeKeyboardService : InputMethodService(), KeyboardView.Listener {
                     setComposing("")
                     finishComposing()
                     composing.clear()
-                    setSuggestions(arrayOfNulls(3))
+                    clearSuggestions()
                     updateAutoShift()
                 } else {
                     setComposing(next)
@@ -367,20 +459,23 @@ class SwipeKeyboardService : InputMethodService(), KeyboardView.Listener {
             before.length == 2 && Character.isSurrogatePair(before[0], before[1]) -> deleteBefore(2)
             else -> deleteBefore(1)
         }
-        setSuggestions(arrayOfNulls(3))
+        clearSuggestions()
         updateAutoShift()
     }
 
     override fun onGesture(points: List<PointF>, times: LongArray) {
         val kv = view ?: return
-        val results = decoder.decode(points, times, kv.letterGeometry(), 4)
+        if (composing.isNotEmpty()) rejected.clear()
+        val before: CharSequence = currentInputConnection?.getTextBeforeCursor(CONTEXT_CHARS, 0) ?: ""
+        val previous = WordPairs.lastWordOf(before, CONTEXT_CHARS)
+        val results = decoder.decode(points, times, kv.letterGeometry(), 4, previous, rejected)
         if (results.isEmpty()) return
 
         val needsSpace = when {
             composing.isNotEmpty() || pendingSpace -> true
             else -> {
-                val before: CharSequence = currentInputConnection?.getTextBeforeCursor(1, 0) ?: ""
-                before.isNotEmpty() && !before[0].isWhitespace() && before[0] !in "([{\"'“‘/@#\n"
+                val last = before.lastOrNull()
+                last != null && !last.isWhitespace() && last !in "([{\"'“‘/@#\n"
             }
         }
         finishWord()
@@ -389,17 +484,14 @@ class SwipeKeyboardService : InputMethodService(), KeyboardView.Listener {
         updateAutoShift()
 
         val cased = results.map { applyCase(it) }
-        composingFromGesture = false
-        setComposing(cased[0])
-        composingFromGesture = true
-        pendingSpace = true
-        consumeShift()
+        guesses = cased
+        composeSwipe(cased[0])
         setSuggestions(arrayOf(cased.getOrNull(1), cased[0], cased.getOrNull(2)))
     }
 
     private fun updateTypingSuggestions() {
         if (!suggestionsEnabled || composing.isEmpty()) {
-            setSuggestions(arrayOfNulls(3))
+            clearSuggestions()
             return
         }
         val typed = composing.toString()
@@ -425,8 +517,16 @@ class SwipeKeyboardService : InputMethodService(), KeyboardView.Listener {
             if (learningEnabled) dictionary.learn(word, explicit = true)
             commit(word)
             pendingSpace = true
-            setSuggestions(arrayOfNulls(3))
+            clearSuggestions()
+            return
         }
+        if (offeringDeletedSwipe) {
+            val others = slots.filterNotNull().filter { it != word }
+            composeSwipe(word)
+            setSuggestions(arrayOf(others.getOrNull(0), word, others.getOrNull(1)))
+            return
+        }
+        revision?.let { revise(it, word) }
     }
 
     override fun onSuggestionLongPress(index: Int) {
@@ -445,5 +545,10 @@ class SwipeKeyboardService : InputMethodService(), KeyboardView.Listener {
 
     override fun onSpaceLongPress() {
         getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
+    }
+
+    private companion object {
+        const val CONTEXT_CHARS = 48
+        const val MAX_RECENT_GUESSES = 50
     }
 }

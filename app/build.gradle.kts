@@ -9,6 +9,9 @@ abstract class PrepareDictionary : DefaultTask() {
     @get:Input
     abstract val sourceUrl: Property<String>
 
+    @get:Input
+    abstract val pairsUrl: Property<String>
+
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
 
@@ -63,11 +66,23 @@ abstract class PrepareDictionary : DefaultTask() {
                 writer.write("\n")
             }
         }
+
+        val followers = sortedMapOf<String, MutableList<String>>()
+        URI(pairsUrl.get()).toURL().readText().lineSequence().forEach { line: String ->
+            val parts = line.trim().trimStart('\uFEFF').split(' ')
+            if (parts.size != 3 || parts[0] !in freqs || parts[1] !in freqs) return@forEach
+            val count = (parts[2].toLongOrNull() ?: return@forEach) / 100_000
+            if (count > 0) followers.getOrPut(parts[0]) { mutableListOf() }.add("${parts[1]} $count")
+        }
+        outputDir.get().file("word_pairs.tsv").asFile.bufferedWriter().use { writer ->
+            followers.forEach { (word, next) -> writer.write("$word\t${next.joinToString(" ")}\n") }
+        }
     }
 }
 
 val prepareDictionary = tasks.register<PrepareDictionary>("prepareDictionary") {
     sourceUrl.set("https://raw.githubusercontent.com/hermitdave/FrequencyWords/525f9b560de45753a5ea01069454e72e9aa541c6/content/2018/en/en_50k.txt")
+    pairsUrl.set("https://raw.githubusercontent.com/wolfgarbe/SymSpell/736034a4f0436da6a98c94f83f54ec6de2ec25c6/SymSpell/frequency_bigramdictionary_en_243_342.txt")
     outputDir.set(layout.buildDirectory.dir("generated/dictionary"))
 }
 

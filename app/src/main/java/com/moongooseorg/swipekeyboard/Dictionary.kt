@@ -24,6 +24,10 @@ class Dictionary(
         private set
 
     @Volatile
+    var pairs: WordPairs? = null
+        private set
+
+    @Volatile
     var allowOffensive = false
 
     @Volatile
@@ -80,6 +84,7 @@ class Dictionary(
                 byFirst = newFirst
                 ready = true
             }
+            pairs = WordPairs.read(openAsset(PAIRS_FILE))
         }
     }
 
@@ -112,6 +117,20 @@ class Dictionary(
         }
         scored.sortByDescending { it.second }
         return scored.asSequence().map { it.first.word }.distinct().take(limit).toList()
+    }
+
+    /** Words that differ from this one by at most one letter, most common first. */
+    fun similar(word: String, limit: Int): List<String> {
+        val letters = lettersOf(word)
+        if (!ready || letters.isEmpty()) return emptyList()
+        val key = word.lowercase()
+        return entries.values.asSequence()
+            .filter { kotlin.math.abs(it.letters.length - letters.length) <= 1 && editDistanceAtMostOne(it.letters, letters) }
+            .filter { it.word.lowercase() != key && isEligible(it) }
+            .sortedByDescending { it.prior }
+            .map { it.word }
+            .take(limit)
+            .toList()
     }
 
     fun learn(word: String, explicit: Boolean) {
@@ -189,6 +208,7 @@ class Dictionary(
 
     companion object {
         private const val ASSET_FILE = "words.tsv"
+        private const val PAIRS_FILE = "word_pairs.tsv"
         private const val BLOCKED_FILE = "blocked_words.txt"
         private const val USER_FILE = "user_words.tsv"
 

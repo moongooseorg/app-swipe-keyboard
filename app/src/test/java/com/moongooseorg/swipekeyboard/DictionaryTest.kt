@@ -124,6 +124,14 @@ class DictionaryTest {
     }
 
     @Test
+    fun similarFindsWordsOneLetterAway() {
+        val d = dictionaryOf("form" to 50, "from" to 500, "farm" to 20, "dorm" to 10, "forum" to 5, "former" to 900)
+        assertEquals(listOf("from", "farm", "dorm", "forum"), d.similar("Form", 10))
+        assertEquals(listOf("from"), d.similar("form", 1))
+        assertTrue(d.similar("", 3).isEmpty())
+    }
+
+    @Test
     fun newWordsNeedTwoImplicitUses() {
         val d = dictionaryOf("hello" to 10)
         d.learn("Moongoose", false)

@@ -55,6 +55,16 @@ class BundledDictionaryTest {
     }
 
     @Test
+    fun wordPairsAreWellFormed() {
+        val words = lines("words.tsv").map { it.substringBefore('\t') }.toSet()
+        val rows = lines("word_pairs.tsv").map { it.split('\t') }
+        assertTrue(rows.size > 5_000)
+        assertTrue(rows.all { it.size == 2 && it[0] in words && it[1].split(' ').size % 2 == 0 })
+        val pairs = Dictionary(appContext).loaded().pairs!!
+        assertTrue(pairs.after("for").bonus("our") > pairs.after("for").bonus("or"))
+    }
+
+    @Test
     fun commonWordsDecodeFromCleanSwipes() {
         val decoder = GestureDecoder(Dictionary(appContext).loaded())
         val geometry = testGeometry()
