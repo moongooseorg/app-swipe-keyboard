@@ -147,7 +147,7 @@ class KeyboardViewTest {
         down(50f, 115f)
         advanceTime(310)
         up()
-        assertEquals(listOf("long:%"), events)
+        assertEquals(listOf("long:`"), events)
     }
 
     @Test
@@ -190,11 +190,24 @@ class KeyboardViewTest {
     }
 
     @Test
-    fun holdingSpaceOpensThePickerOnly() {
+    fun holdingSpaceOpensThePickerOnRelease() {
         down(500f, 277f)
         advanceTime(510)
+        move(510f, 277f)
+        assertTrue(events.isEmpty())
         up()
         assertEquals(listOf("spaceLong"), events)
+    }
+
+    @Test
+    fun holdingThenDraggingSpaceMovesTheCursorOnly() {
+        down(500f, 277f)
+        advanceTime(1000)
+        move(530f, 277f)
+        move(615f, 277f)
+        move(525f, 277f)
+        up()
+        assertEquals(listOf("cursor:2", "cursor:-2"), events)
     }
 
     @Test
@@ -311,7 +324,7 @@ class KeyboardViewTest {
         view.mode = Mode.LETTERS
         down(50f, 115f)
         advanceTime(310)
-        assertTrue(drawnText().count { it == "%" } == 3)
+        assertTrue(drawnText().count { it == "`" } == 2)
         up()
         down(50f, 115f)
         move(500f, 115f)

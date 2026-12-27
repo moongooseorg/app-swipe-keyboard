@@ -61,8 +61,19 @@ class LayoutsTest {
     }
 
     @Test
-    fun everyLetterHasAPopup() {
-        assertTrue(keys(Mode.LETTERS).filter { it.isLetter }.all { it.popup != null })
+    fun everyPunctuationMarkIsReachableOnce() {
+        val marks = keys(Mode.LETTERS).filter { it.type == KeyType.CHAR }.flatMap { listOfNotNull(it.output, it.popup) }
+            .filter { !it[0].isLetterOrDigit() }
+        assertEquals("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~".map { it.toString() }, marks.sorted())
+    }
+
+    @Test
+    fun popupsSitNearTheirUsualPlaces() {
+        fun host(mark: String) = keys(Mode.LETTERS).first { it.popup == mark }.output
+        val expected = mapOf(
+            "!" to "1", "~" to "w", "+" to "y", "[" to "u", "}" to "p", ";" to "h", "\"" to "l", "/" to "m", "?" to "."
+        )
+        for ((mark, key) in expected) assertEquals(mark, key, host(mark))
     }
 
     @Test

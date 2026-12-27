@@ -138,7 +138,7 @@ class KeyboardView(context: Context) : View(context) {
     private var longPressed = false
     private var spaceDragging = false
     private var spaceAnchorX = 0f
-    private var spaceLongFired = false
+    private var spaceHeld = false
     private var suggestionIndex = -1
     private var suggestionLongFired = false
     private val gesturePoints = ArrayList<PointF>()
@@ -161,11 +161,10 @@ class KeyboardView(context: Context) : View(context) {
         }
     }
 
-    private val spaceLongRunnable = Runnable {
+    private val spaceHoldRunnable = Runnable {
         if (!spaceDragging && downKey?.type == KeyType.SPACE) {
-            spaceLongFired = true
+            spaceHeld = true
             haptic()
-            listener?.onSpaceLongPress()
         }
     }
 
@@ -229,7 +228,7 @@ class KeyboardView(context: Context) : View(context) {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> begin(event.getPointerId(0), event.getX(0), event.getY(0), event.eventTime)
             MotionEvent.ACTION_POINTER_DOWN -> {
-                if (activeId != -1 && (swiping || spaceDragging || longPressed || suggestionIndex >= 0)) return true
+                if (activeId != -1 && (swiping || spaceDragging || spaceHeld || longPressed || suggestionIndex >= 0)) return true
                 if (activeId != -1) release(true)
                 val i = event.actionIndex
                 begin(event.getPointerId(i), event.getX(i), event.getY(i), event.eventTime)
@@ -254,7 +253,7 @@ class KeyboardView(context: Context) : View(context) {
         swiping = false
         longPressed = false
         spaceDragging = false
-        spaceLongFired = false
+        spaceHeld = false
         suggestionLongFired = false
         gesturePoints.clear()
         gestureTimes.clear()
@@ -277,7 +276,7 @@ class KeyboardView(context: Context) : View(context) {
                 listener?.onBackspace()
                 handler.postDelayed(repeatRunnable, 400)
             }
-            KeyType.SPACE -> handler.postDelayed(spaceLongRunnable, 500)
+            KeyType.SPACE -> handler.postDelayed(spaceHoldRunnable, 500)
             KeyType.CHAR -> if (key.popup != null) handler.postDelayed(longPressRunnable, 300)
             else -> Unit
         }
@@ -293,9 +292,9 @@ class KeyboardView(context: Context) : View(context) {
         val y = event.getY(i)
 
         if (key.type == KeyType.SPACE) {
-            if (!spaceDragging && !spaceLongFired && abs(x - downX) > unitWidth * 0.5f) {
+            if (!spaceDragging && abs(x - downX) > unitWidth * (if (spaceHeld) 0.25f else 0.5f)) {
                 spaceDragging = true
-                handler.removeCallbacks(spaceLongRunnable)
+                handler.removeCallbacks(spaceHoldRunnable)
                 spaceAnchorX = x
             }
             if (spaceDragging) {
@@ -338,7 +337,8 @@ class KeyboardView(context: Context) : View(context) {
         val sIdx = suggestionIndex
         val wasSwiping = swiping
         val wasLong = longPressed
-        val wasSpaceGesture = spaceDragging || spaceLongFired
+        val wasSpaceDragged = spaceDragging
+        val wasSpaceHeld = spaceHeld
         val sLongFired = suggestionLongFired
         val points = ArrayList(gesturePoints)
         val times = gestureTimes.toLongArray()
@@ -350,7 +350,8 @@ class KeyboardView(context: Context) : View(context) {
             sIdx >= 0 -> if (!sLongFired && suggestions[sIdx] != null) l.onSuggestion(sIdx)
             wasSwiping -> l.onGesture(points, times)
             wasLong && key?.popup != null -> l.onLongPressText(key.popup)
-            wasSpaceGesture -> Unit
+            wasSpaceDragged -> Unit
+            wasSpaceHeld -> l.onSpaceLongPress()
             key != null && key.type != KeyType.BACKSPACE -> l.onKey(key)
         }
     }
@@ -363,7 +364,7 @@ class KeyboardView(context: Context) : View(context) {
         swiping = false
         longPressed = false
         spaceDragging = false
-        spaceLongFired = false
+        spaceHeld = false
         suggestionLongFired = false
         gesturePoints.clear()
         gestureTimes.clear()

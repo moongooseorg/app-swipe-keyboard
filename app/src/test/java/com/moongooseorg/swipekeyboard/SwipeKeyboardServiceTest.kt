@@ -607,6 +607,18 @@ class SwipeKeyboardServiceTest {
     }
 
     @Test
+    fun cursorMovesStopAtTheEndsOfTheText() {
+        open(initial = "abc")
+        act { service.onCursorMove(2) }
+        assertTrue(editor.keys.isEmpty())
+        act { service.onCursorMove(-5) }
+        assertEquals(3, editor.keys.size)
+        act { service.onCursorMove(-1) }
+        assertEquals(3, editor.keys.size)
+        assertEquals(0 to 0, selection())
+    }
+
+    @Test
     fun movingTheCursorEndsTheWord() {
         type("hello")
         select(0)

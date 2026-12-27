@@ -539,8 +539,12 @@ class SwipeKeyboardService : InputMethodService(), KeyboardView.Listener {
     override fun onCursorMove(steps: Int) {
         if (composing.isNotEmpty()) finishWord()
         pendingSpace = false
+        val ic = currentInputConnection ?: return
+        val wanted = kotlin.math.abs(steps)
+        // An arrow key pressed at either end of the text would move the focus to another control.
+        val room = if (hasSelection) null else if (steps > 0) ic.getTextAfterCursor(wanted, 0) else ic.getTextBeforeCursor(wanted, 0)
         val code = if (steps > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
-        repeat(kotlin.math.abs(steps)) { sendDownUpKeyEvents(code) }
+        repeat(room?.length ?: wanted) { sendDownUpKeyEvents(code) }
     }
 
     override fun onSpaceLongPress() {

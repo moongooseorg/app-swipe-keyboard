@@ -29,7 +29,7 @@ object Layouts {
     private const val DIGIT_WEIGHT = 2.5f
 
     private fun chars(s: String, popups: String? = null): List<Key> =
-        s.mapIndexed { i, c -> Key(KeyType.CHAR, c.toString(), popup = popups?.getOrNull(i)?.toString()) }
+        s.mapIndexed { i, c -> Key(KeyType.CHAR, c.toString(), popup = popups?.getOrNull(i)?.toString()?.ifBlank { null }) }
 
     private fun numberRow() = KeyRow(chars("1234567890", "!@#\$%^&*()"), NUMBER_ROW_DP)
 
@@ -38,7 +38,7 @@ object Layouts {
     private fun bottomRow(modeKey: Key) = KeyRow(
         listOf(
             modeKey,
-            Key(KeyType.CHAR, ",", popup = "!"),
+            Key(KeyType.CHAR, ","),
             Key(KeyType.SPACE, "", output = " ", weight = 5f),
             Key(KeyType.CHAR, ".", popup = "?"),
             Key(KeyType.ENTER, "", weight = 1.5f)
@@ -58,9 +58,9 @@ object Layouts {
     fun build(mode: Mode): List<KeyRow> = when (mode) {
         Mode.LETTERS -> listOf(
             numberRow(),
-            KeyRow(chars("qwertyuiop", "%^~|[]<>{}"), ROW_DP),
-            KeyRow(chars("asdfghjkl", "@#&*-+=()"), ROW_DP, padStart = 0.5f),
-            KeyRow(listOf(Key(KeyType.SHIFT, "", weight = 1.5f)) + chars("zxcvbnm", "_\$\"':;/") + backspace(), ROW_DP),
+            KeyRow(chars("qwertyuiop", "`~-_=+[]{}"), ROW_DP),
+            KeyRow(chars("asdfghjkl", "   \\|;:'\""), ROW_DP, padStart = 0.5f),
+            KeyRow(listOf(Key(KeyType.SHIFT, "", weight = 1.5f)) + chars("zxcvbnm", "    <>/") + backspace(), ROW_DP),
             bottomRow(Key(KeyType.NUMBERS, "123", weight = 1.5f))
         )
         Mode.NUMBERS -> listOf(
